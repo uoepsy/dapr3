@@ -1,0 +1,195 @@
+---
+title: "DAPR3 Pub Quiz"
+editor_options: 
+  chunk_output_type: console
+execute:
+  echo: false
+format:
+  revealjs:
+    smaller: true
+---
+
+
+```{r}
+#| label: setup
+#| include: false
+library(tidyverse)
+library(patchwork)
+library(psych)
+library(lavaan)
+library(lme4)
+source('_theme/theme_quarto.R')
+```
+
+## Q1
+
+How many countries does the equator pass through?  
+
+For a bonus point: name three  
+
+## Q2
+
+```{r}
+#| echo: false
+simbasic_rs <- function (seed = NULL, b0 = 0, b1 = 1, z0 = 1, z1 = 1, e = 1) 
+{
+  N = 10*30
+  n_groups = 50
+  g = rep(1:n_groups, e = N/n_groups)
+  x = rnorm(N)
+  x = rep(0:((N/n_groups)-1),n_groups)
+  res = MASS::mvrnorm(n_groups,
+                      mu=c(0,0),Sigma=matrix(c(z0,-.5,-.5,z1),nrow=2))
+  re = res[,1][g]
+  re_x = res[,2][g]
+  b = rbinom(n_groups,1,.5)[g]
+  lp = (b0 + re) + (b1 + re_x) * x + -.33*x*b #+ -b*.57
+  y = rnorm(N, mean = lp, sd = e)
+  y_bin = rbinom(N, size = 1, prob = plogis(lp))
+  data.frame(x, b, g = factor(g), y, y_bin)
+}
+eseed=round(runif(1,1e3,1e6))
+set.seed(eseed)
+set.seed(469539)
+df <- tibble(
+  g1 = 1:10,
+  b0 = rnorm(10,0,.2),
+  b1 = rnorm(10,-1,.1),
+  data = map2(b0,b1, ~simbasic_rs(b0=..1,b1=..2,z0=2,z1=1.2))
+) |> unnest(data)
+
+library(lme4)
+
+df = df |> transmute(
+  week = x,
+  treatment = factor(b,levels=c("0","1"),labels=c("FB","WS")),
+  area = g1,
+  ppt = g,
+  DASS = scale(y)[,1]*2.33 + 12.64
+)
+df = df |>filter(interaction(area,ppt) %in%
+                   sample(unique(interaction(df$area,df$ppt)),300))
+gbdata = df |> mutate(location = area) |> mutate(ppt = interaction(ppt,location))
+
+mm = lmerTest::lmer(DASS ~ week * treatment + 
+                      (1 + week |ppt), data= gbdata)
+```
+
+
+::::{.columns}
+:::{.column style="width: 40%; font-size:.6em"}
+
+A team of researchers are investigating the effectiveness of "green and blue therapies" (therapies typically aimed at connecting people with nature) in comparison to more conventional therapies such as talking therapies, cognitive behavioural therapy etc.  
+
+They recruit 300 participants and measure their depressive symptoms using the DASS scale. Participants are then enrolled in to either a "Wild Swimming" plan, or a "Forest Bathing" plan, each of which involves a group activity in their local area every weekend for 10 weeks. Each week participants are asked to fill in the DASS scale.  
+
+They fit the model that is printed below, using the raw week variable (range 0 to 9), using treatment coding for the plan variable ("Forest" = 0, "Swimming" = 1). DASS scores range from 0 to 42, with scores above 14 indicating moderate depression, and changes of 5 points considered meaningful.  
+
+:::
+:::{.column width="60%"}
+```{r}
+#| echo: false
+summary(mm,corr=F)
+```
+
+:::
+:::: 
+ 
+For people on the wild swimming (WS) plan, by how much do scores on the DASS change every week?  
+
+a. -0.59 points
+b. -0.04 points
+c. -0.16 points
+d. -0.75 points
+
+
+## Q3
+
+::::{.columns}
+:::{.column style="width: 40%; font-size:.6em"}
+
+A team of researchers are investigating the effectiveness of "green and blue therapies" (therapies typically aimed at connecting people with nature) in comparison to more conventional therapies such as talking therapies, cognitive behavioural therapy etc.  
+
+They recruit 300 participants and measure their depressive symptoms using the DASS scale. Participants are then enrolled in to either a "Wild Swimming" plan, or a "Forest Bathing" plan, each of which involves a group activity in their local area every weekend for 10 weeks. Each week participants are asked to fill in the DASS scale.  
+
+They fit the model that is printed below, using the raw week variable (range 0 to 9), using treatment coding for the plan variable ("Forest" = 0, "Swimming" = 1). DASS scores range from 0 to 42, with scores above 14 indicating moderate depression, and changes of 5 points considered meaningful.  
+
+:::
+:::{.column width="60%"}
+```{r}
+#| echo: false
+summary(mm,corr=F)
+```
+
+:::
+:::: 
+ 
+What does the -0.41 in the random effects tell us?  
+
+
+a. people who start higher on the DASS tend to decrease more each week
+b. people who start higher on the DASS tend to increase less each week
+c. ?
+d. ?
+
+
+## Q4
+
+::::{.columns}
+:::{.column style="width: 40%; font-size:.6em"}
+
+A team of researchers are investigating the effectiveness of "green and blue therapies" (therapies typically aimed at connecting people with nature) in comparison to more conventional therapies such as talking therapies, cognitive behavioural therapy etc.  
+
+They recruit 300 participants and measure their depressive symptoms using the DASS scale. Participants are then enrolled in to either a "Wild Swimming" plan, or a "Forest Bathing" plan, each of which involves a group activity in their local area every weekend for 10 weeks. Each week participants are asked to fill in the DASS scale.  
+
+They fit the model that is printed below, using the raw week variable (range 0 to 9), using treatment coding for the plan variable ("Forest" = 0, "Swimming" = 1). DASS scores range from 0 to 42, with scores above 14 indicating moderate depression, and changes of 5 points considered meaningful.  
+
+:::
+:::{.column width="60%"}
+```{r}
+#| echo: false
+summary(mm,corr=F)
+```
+
+:::
+:::: 
+ 
+True or False: 95% of people tend to decrease in DASS scores each week
+
+
+## Q5
+
+fun
+
+
+## Q6
+
+
+PCA calculate
+
+
+## Q7
+
+fun
+
+
+## Q8
+
+CFA
+
+
+
+## Q9 
+
+EFA 
+
+Comment on the numerical solution of the fitted model. [5 marks]
+Is the selected number of factors suitable, or is it under/over extracted? Why or why not / how can you tell? [2 marks]
+
+
+## Q10
+
+
+
+
+
