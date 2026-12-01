@@ -36,163 +36,399 @@ How many countries does the equator pass through?
 ## Q2 
 
 :::dapr3callout
+Which river is the longest in the world?
 
+- For a bonus point: how long is it? (+/- 500km)
 :::
 
 ## Q3
 
 :::dapr3callout
-
+The Canary islands are named after which animal?
 :::
 
 # Round 2 - lmm 
+```{r include=F}
+# sim: anger ~ week * journal + (1 + week | ppt)
+set.seed(2)
+
+N_PPTS <- 200  # must div by 2
+N_OBS_PER_PPT <- 10
+N <- N_PPTS * N_OBS_PER_PPT
+
+# set up design matrix
+df <- tibble(
+  ppt = rep(1:N_PPTS, each = N_OBS_PER_PPT),
+  week = rep(0:(N_OBS_PER_PPT-1), N_PPTS),
+  journal_labs = c(
+    rep('Yes', N/2),
+    rep('No', N/2)
+  ),
+  journal = c(
+    rep(1, N/2),
+    rep(0, N/2)
+  ),
+  
+)
+
+# define by-ppt int + slope vcov mtx (assume zero cor)
+n_by_ppt_params <- 2
+ppts_vcov <- matrix(0, nrow = n_by_ppt_params, ncol = n_by_ppt_params)
+diag(ppts_vcov) <- 1
+ppts_vcov <- Matrix::nearPD(ppts_vcov)$mat
+
+# sample by-ppt adjustments and store as vectors, ready to add on
+ppts_res <- MASS::mvrnorm(N_PPTS, mu=rep(0, n_by_ppt_params), Sigma=ppts_vcov)
+ppts_int <- ppts_res[,1][df$ppt]
+ppts_slp_b1 <- ppts_res[,2][df$ppt]
+
+b0 <- 10    # avg anger for journal=No at week=0
+b1 <- -0.2  # week when journal=No
+b2 <- -0.3    # journalYes when week=0
+b3 <- -0.34 # ixn
+
+lp <- (b0 + ppts_int) +
+  (b1 + ppts_slp_b1) * df$week +
+  b2 * df$journal +
+  b3 * df$week * df$journal
+  
+y <- rnorm(
+  N,
+  mean = lp,
+  sd = 5
+)
+
+df <- df |>
+  mutate(
+    anger = y,
+    journal = journal_labs
+  )
+
+mm <- lmerTest::lmer(
+  anger ~ week * journal + (1 + week | ppt), 
+  data = df
+)
+summary(mm)
+res <- broom.mixed::tidy(mm) |>
+  transmute(
+    effect,group,term,est=round(estimate,2)
+  )
+res
+```
 
 ## Q1
 
-```{r}
-#| echo: false
-simbasic_rs <- function (seed = NULL, b0 = 0, b1 = 1, z0 = 1, z1 = 1, e = 1) 
-{
-  N = 10*30
-  n_groups = 50
-  g = rep(1:n_groups, e = N/n_groups)
-  x = rnorm(N)
-  x = rep(0:((N/n_groups)-1),n_groups)
-  res = MASS::mvrnorm(n_groups,
-                      mu=c(0,0),Sigma=matrix(c(z0,-.5,-.5,z1),nrow=2))
-  re = res[,1][g]
-  re_x = res[,2][g]
-  b = rbinom(n_groups,1,.5)[g]
-  lp = (b0 + re) + (b1 + re_x) * x + -.33*x*b #+ -b*.57
-  y = rnorm(N, mean = lp, sd = e)
-  y_bin = rbinom(N, size = 1, prob = plogis(lp))
-  data.frame(x, b, g = factor(g), y, y_bin)
-}
-eseed=round(runif(1,1e3,1e6))
-set.seed(eseed)
-set.seed(469539)
-df <- tibble(
-  g1 = 1:10,
-  b0 = rnorm(10,0,.2),
-  b1 = rnorm(10,-1,.1),
-  data = map2(b0,b1, ~simbasic_rs(b0=..1,b1=..2,z0=2,z1=1.2))
-) |> unnest(data)
-
-library(lme4)
-
-df = df |> transmute(
-  week = x,
-  treatment = factor(b,levels=c("0","1"),labels=c("FB","WS")),
-  area = g1,
-  ppt = g,
-  DASS = scale(y)[,1]*2.33 + 12.64
-)
-df = df |>filter(interaction(area,ppt) %in%
-                   sample(unique(interaction(df$area,df$ppt)),300))
-gbdata = df |> mutate(location = area) |> mutate(ppt = interaction(ppt,location))
-
-mm = lmerTest::lmer(DASS ~ week * treatment + 
-                      (1 + week |ppt), data= gbdata)
-```
-
-
 ::::{.columns}
-:::{.column style="width: 40%; font-size:.6em"}
+:::{.column  style="width: 40%; font-size:.6em"}
+A company that makes "six-minute journals" is interested in finding out whether regular use of their product helps alleviate anger in people who struggle with anger management.
 
-A team of researchers are investigating the effectiveness of "green and blue therapies" (therapies typically aimed at connecting people with nature) in comparison to more conventional therapies such as talking therapies, cognitive behavioural therapy etc.  
+They recruited 200 people who were already enrolled in weekly anger management classes.
+They gave 100 of those people a journal.
+Each participant fileld out weekly assessments of anger levels for 10 weeks.
 
-They recruit 300 participants and measure their depressive symptoms using the DASS scale. Participants are then enrolled in to either a "Wild Swimming" plan, or a "Forest Bathing" plan, each of which involves a group activity in their local area every weekend for 10 weeks. Each week participants are asked to fill in the DASS scale.  
+The company has the following data:
 
-They fit the model that is printed below, using the raw week variable (range 0 to 9), using treatment coding for the plan variable ("Forest" = 0, "Swimming" = 1). DASS scores range from 0 to 42, with scores above 14 indicating moderate depression, and changes of 5 points considered meaningful.  
+- `ppt`: each participant's unique ID
+- `week`: number representing week, ranging from 0 (first week with the journal) to 9 (tenth week with the journal).
+- `journal`: whether or not someone used a journal, either `No` (coded as 0) or `Yes` (coded as 1)
+
+They fit a linear mixed model and got the following results:
 
 :::
 :::{.column width="60%"}
-```{r}
-#| echo: false
-.pp(summary(mm,corr=F), l=list(2,11:25))
+
+```{r echo=F}
+cat('', paste0(capture.output(
+  summary(mm,corr=F)
+)[1:26], '\n'))
 ```
 
 :::
-:::: 
- 
-:::dapr3callout
-For people on the wild swimming (WS) plan, by how much do scores on the DASS change every week?  
+::::
 
-a. -0.59 points
-b. -0.04 points
-c. -0.16 points
-d. -0.75 points
+
+
+
+:::dapr3callout
+(a) Interpret each of the fixed effects, rounding all numbers to two decimal places. 
+You do not need to comment on the statistical significance of each coefficient. **[4 marks]**
 
 :::
 
 ## Q2
 
 ::::{.columns}
-:::{.column style="width: 40%; font-size:.6em"}
+:::{.column  style="width: 40%; font-size:.6em"}
+A company that makes "six-minute journals" is interested in finding out whether regular use of their product helps alleviate anger in people who struggle with anger management.
 
-A team of researchers are investigating the effectiveness of "green and blue therapies" (therapies typically aimed at connecting people with nature) in comparison to more conventional therapies such as talking therapies, cognitive behavioural therapy etc.  
+They recruited 200 people who were already enrolled in weekly anger management classes.
+They gave 100 of those people a journal.
+Each participant fileld out weekly assessments of anger levels for 10 weeks.
 
-They recruit 300 participants and measure their depressive symptoms using the DASS scale. Participants are then enrolled in to either a "Wild Swimming" plan, or a "Forest Bathing" plan, each of which involves a group activity in their local area every weekend for 10 weeks. Each week participants are asked to fill in the DASS scale.  
+The company has the following data:
 
-They fit the model that is printed below, using the raw week variable (range 0 to 9), using treatment coding for the plan variable ("Forest" = 0, "Swimming" = 1). DASS scores range from 0 to 42, with scores above 14 indicating moderate depression, and changes of 5 points considered meaningful.  
+- `ppt`: each participant's unique ID
+- `week`: number representing week, ranging from 0 (first week with the journal) to 9 (tenth week with the journal).
+- `journal`: whether or not someone used a journal, either `No` (coded as 0) or `Yes` (coded as 1)
+
+They fit a linear mixed model and got the following results:
 
 :::
 :::{.column width="60%"}
-```{r}
-#| echo: false
-.pp(summary(mm,corr=F), l=list(2,11:25))
+
+```{r echo=F}
+cat('', paste0(capture.output(
+  summary(mm,corr=F)
+)[1:26], '\n'))
 ```
 
 :::
-:::: 
- 
+::::
+
+
+
+
 :::dapr3callout
-What does the -0.41 in the random effects tell us?  
-
-
-a. people who start higher on the DASS tend to decrease more each week
-b. people who start higher on the DASS tend to increase less each week
-c. ?
-d. ?
-
+(b) Give the range in which 95% of non-journalling participants' intercepts are estimated to fall **[2 marks]**, and the range in which 95% of non-journalling participants’ slopes are estimated to fall **[2 marks]**. 
+Round the bounds of this range to two decimal places.
 :::
 
+## Q3
+
+::::{.columns}
+:::{.column  style="width: 40%; font-size:.6em"}
+A company that makes "six-minute journals" is interested in finding out whether regular use of their product helps alleviate anger in people who struggle with anger management.
+
+They recruited 200 people who were already enrolled in weekly anger management classes.
+They gave 100 of those people a journal.
+Each participant fileld out weekly assessments of anger levels for 10 weeks.
+
+The company has the following data:
+
+- `ppt`: each participant's unique ID
+- `week`: number representing week, ranging from 0 (first week with the journal) to 9 (tenth week with the journal).
+- `journal`: whether or not someone used a journal, either `No` (coded as 0) or `Yes` (coded as 1)
+
+They fit a linear mixed model and got the following results:
+
+:::
+:::{.column width="60%"}
+
+```{r echo=F}
+cat('', paste0(capture.output(
+  summary(mm,corr=F)
+)[1:26], '\n'))
+```
+
+:::
+::::
+
+
+
+
+:::dapr3callout
+(c) The correlation between random intercepts and random slopes is `r res[7,4]`  
+What does that correlation mean in the context of this study? **[1 mark]**
+:::
 
 ## Q4
 
 ::::{.columns}
-:::{.column style="width: 40%; font-size:.6em"}
+:::{.column  style="width: 40%; font-size:.6em"}
+A company that makes "six-minute journals" is interested in finding out whether regular use of their product helps alleviate anger in people who struggle with anger management.
 
-A team of researchers are investigating the effectiveness of "green and blue therapies" (therapies typically aimed at connecting people with nature) in comparison to more conventional therapies such as talking therapies, cognitive behavioural therapy etc.  
+They recruited 200 people who were already enrolled in weekly anger management classes.
+They gave 100 of those people a journal.
+Each participant fileld out weekly assessments of anger levels for 10 weeks.
 
-They recruit 300 participants and measure their depressive symptoms using the DASS scale. Participants are then enrolled in to either a "Wild Swimming" plan, or a "Forest Bathing" plan, each of which involves a group activity in their local area every weekend for 10 weeks. Each week participants are asked to fill in the DASS scale.  
+The company has the following data:
 
-They fit the model that is printed below, using the raw week variable (range 0 to 9), using treatment coding for the plan variable ("Forest" = 0, "Swimming" = 1). DASS scores range from 0 to 42, with scores above 14 indicating moderate depression, and changes of 5 points considered meaningful.  
+- `ppt`: each participant's unique ID
+- `week`: number representing week, ranging from 0 (first week with the journal) to 9 (tenth week with the journal).
+- `journal`: whether or not someone used a journal, either `No` (coded as 0) or `Yes` (coded as 1)
+
+They fit a linear mixed model and got the following results:
 
 :::
 :::{.column width="60%"}
-```{r}
-#| echo: false
-.pp(summary(mm,corr=F), l=list(2,11:25))
+
+```{r echo=F}
+cat('', paste0(capture.output(
+  summary(mm,corr=F)
+)[1:26], '\n'))
 ```
 
 :::
-:::: 
+::::
 
-:::dapr3callout 
 
-True or False: 95% of people tend to decrease in DASS scores each week
+
+
+:::dapr3callout
+(d) For each of the following statements, write “Yes” if it’s a valid conclusion you can draw from the model, and write “No” if it is not.
+
+:::{style="font-size:.7em"}
+
+i. People who did journal had increasingly higher anger as the weeks went on. **[1 mark]**
+i. In both journalling conditions, anger decreased significantly as the weeks went on. **[1 mark]**
+i. Journalling is associated with a significantly greater reduction in anger over time, compared to just taking the anger management classes. **[1 mark]**
 
 :::
 
+:::
+
+
+<!-- ## Q1 -->
+
+<!-- ```{r} -->
+<!-- #| echo: false -->
+<!-- simbasic_rs <- function (seed = NULL, b0 = 0, b1 = 1, z0 = 1, z1 = 1, e = 1)  -->
+<!-- { -->
+<!--   N = 10*30 -->
+<!--   n_groups = 50 -->
+<!--   g = rep(1:n_groups, e = N/n_groups) -->
+<!--   x = rnorm(N) -->
+<!--   x = rep(0:((N/n_groups)-1),n_groups) -->
+<!--   res = MASS::mvrnorm(n_groups, -->
+<!--                       mu=c(0,0),Sigma=matrix(c(z0,-.5,-.5,z1),nrow=2)) -->
+<!--   re = res[,1][g] -->
+<!--   re_x = res[,2][g] -->
+<!--   b = rbinom(n_groups,1,.5)[g] -->
+<!--   lp = (b0 + re) + (b1 + re_x) * x + -.33*x*b #+ -b*.57 -->
+<!--   y = rnorm(N, mean = lp, sd = e) -->
+<!--   y_bin = rbinom(N, size = 1, prob = plogis(lp)) -->
+<!--   data.frame(x, b, g = factor(g), y, y_bin) -->
+<!-- } -->
+<!-- eseed=round(runif(1,1e3,1e6)) -->
+<!-- set.seed(eseed) -->
+<!-- set.seed(469539) -->
+<!-- df <- tibble( -->
+<!--   g1 = 1:10, -->
+<!--   b0 = rnorm(10,0,.2), -->
+<!--   b1 = rnorm(10,-1,.1), -->
+<!--   data = map2(b0,b1, ~simbasic_rs(b0=..1,b1=..2,z0=2,z1=1.2)) -->
+<!-- ) |> unnest(data) -->
+
+<!-- library(lme4) -->
+
+<!-- df = df |> transmute( -->
+<!--   week = x, -->
+<!--   treatment = factor(b,levels=c("0","1"),labels=c("FB","WS")), -->
+<!--   area = g1, -->
+<!--   ppt = g, -->
+<!--   DASS = scale(y)[,1]*2.33 + 12.64 -->
+<!-- ) -->
+<!-- df = df |>filter(interaction(area,ppt) %in% -->
+<!--                    sample(unique(interaction(df$area,df$ppt)),300)) -->
+<!-- gbdata = df |> mutate(location = area) |> mutate(ppt = interaction(ppt,location)) -->
+
+<!-- mm = lmerTest::lmer(DASS ~ week * treatment +  -->
+<!--                       (1 + week |ppt), data= gbdata) -->
+<!-- ``` -->
+
+
+<!-- ::::{.columns} -->
+<!-- :::{.column style="width: 40%; font-size:.6em"} -->
+
+<!-- A team of researchers are investigating the effectiveness of "green and blue therapies" (therapies typically aimed at connecting people with nature) in comparison to more conventional therapies such as talking therapies, cognitive behavioural therapy etc.   -->
+
+<!-- They recruit 300 participants and measure their depressive symptoms using the DASS scale. Participants are then enrolled in to either a "Wild Swimming" plan, or a "Forest Bathing" plan, each of which involves a group activity in their local area every weekend for 10 weeks. Each week participants are asked to fill in the DASS scale.   -->
+
+<!-- They fit the model that is printed below, using the raw week variable (range 0 to 9), using treatment coding for the plan variable ("Forest" = 0, "Swimming" = 1). DASS scores range from 0 to 42, with scores above 14 indicating moderate depression, and changes of 5 points considered meaningful.   -->
+
+<!-- ::: -->
+<!-- :::{.column width="60%"} -->
+<!-- ```{r} -->
+<!-- #| echo: false -->
+<!-- .pp(summary(mm,corr=F), l=list(2,11:25)) -->
+<!-- ``` -->
+
+<!-- ::: -->
+<!-- ::::  -->
+
+<!-- :::dapr3callout -->
+<!-- For people on the wild swimming (WS) plan, by how much do scores on the DASS change every week?   -->
+
+<!-- a. -0.59 points -->
+<!-- b. -0.04 points -->
+<!-- c. -0.16 points -->
+<!-- d. -0.75 points -->
+
+<!-- ::: -->
+
+<!-- ## Q2 -->
+
+<!-- ::::{.columns} -->
+<!-- :::{.column style="width: 40%; font-size:.6em"} -->
+
+<!-- A team of researchers are investigating the effectiveness of "green and blue therapies" (therapies typically aimed at connecting people with nature) in comparison to more conventional therapies such as talking therapies, cognitive behavioural therapy etc.   -->
+
+<!-- They recruit 300 participants and measure their depressive symptoms using the DASS scale. Participants are then enrolled in to either a "Wild Swimming" plan, or a "Forest Bathing" plan, each of which involves a group activity in their local area every weekend for 10 weeks. Each week participants are asked to fill in the DASS scale.   -->
+
+<!-- They fit the model that is printed below, using the raw week variable (range 0 to 9), using treatment coding for the plan variable ("Forest" = 0, "Swimming" = 1). DASS scores range from 0 to 42, with scores above 14 indicating moderate depression, and changes of 5 points considered meaningful.   -->
+
+<!-- ::: -->
+<!-- :::{.column width="60%"} -->
+<!-- ```{r} -->
+<!-- #| echo: false -->
+<!-- .pp(summary(mm,corr=F), l=list(2,11:25)) -->
+<!-- ``` -->
+
+<!-- ::: -->
+<!-- ::::  -->
+
+<!-- :::dapr3callout -->
+<!-- What does the -0.41 in the random effects tell us?   -->
+
+
+<!-- a. people who start higher on the DASS tend to decrease more each week -->
+<!-- b. people who start higher on the DASS tend to increase less each week -->
+<!-- c. ? -->
+<!-- d. ? -->
+
+<!-- ::: -->
+
+
+<!-- ## Q4 -->
+
+<!-- ::::{.columns} -->
+<!-- :::{.column style="width: 40%; font-size:.6em"} -->
+
+<!-- A team of researchers are investigating the effectiveness of "green and blue therapies" (therapies typically aimed at connecting people with nature) in comparison to more conventional therapies such as talking therapies, cognitive behavioural therapy etc.   -->
+
+<!-- They recruit 300 participants and measure their depressive symptoms using the DASS scale. Participants are then enrolled in to either a "Wild Swimming" plan, or a "Forest Bathing" plan, each of which involves a group activity in their local area every weekend for 10 weeks. Each week participants are asked to fill in the DASS scale.   -->
+
+<!-- They fit the model that is printed below, using the raw week variable (range 0 to 9), using treatment coding for the plan variable ("Forest" = 0, "Swimming" = 1). DASS scores range from 0 to 42, with scores above 14 indicating moderate depression, and changes of 5 points considered meaningful.   -->
+
+<!-- ::: -->
+<!-- :::{.column width="60%"} -->
+<!-- ```{r} -->
+<!-- #| echo: false -->
+<!-- .pp(summary(mm,corr=F), l=list(2,11:25)) -->
+<!-- ``` -->
+
+<!-- ::: -->
+<!-- ::::  -->
+
+<!-- :::dapr3callout  -->
+
+<!-- True or False: 95% of people tend to decrease in DASS scores each week -->
+
+<!-- ::: -->
+
 # Round 3 - picture round
 
-## dingbats
+## dingbats!
+
+![](img_sandbox/mock/dingbats.png)
+
+:::dapr3callout
+Each one of these represents a word or common phrase.  
+Can you work them out?
+:::
 
 
-
-
-## Round 4 - pca/efa/cfa
+# Round 4 - pca/efa/cfa
 
 ## Q1
 
@@ -203,12 +439,12 @@ R = AA %*% t(AA)
 diag(R) <- runif(8,3,7)
 df <- MASS::mvrnorm(n=200,mu=rep(0,8),Sigma=R)
 .pp(principal(df, nfactors = 8, rotate = "none"),
-    l=list(14:15))
+    l=list(1:15))
 ```
 
 
 :::dapr3callout
-Above are the sums of squared loadings for a principal component analysis conducted on 8 measured variables. 
+Above is partial output from a principal component analysis conducted on 8 measured variables. 
 
 How much of the total variance in the data is captured by the first 5 components?  
 :::
