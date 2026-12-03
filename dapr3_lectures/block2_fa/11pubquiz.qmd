@@ -47,6 +47,50 @@ Which river is the longest in the world?
 The Canary islands are named after which animal?
 :::
 
+
+# Round 1 answers
+
+## Q1
+
+:::dapr3callout
+
+How many countries does the equator pass through?  
+
+- For a bonus point: name three  
+
+:::
+
+13 Countries  
+
+South America:  
+1.Ecuador, 2. Colombia, 3. Brazil  
+
+Africa: 
+4. Gabon, 5. Congo, 6. Democratic Republic of Congo, 7. Uganda, 8. Kenya, 9. Sao Tome and Principe, 10. Somalia.  
+
+Asia:  
+11. Maldives, 12. Indonesia, 13. Kiribati
+
+
+## Q2 
+
+:::dapr3callout
+Which river is the longest in the world?
+
+- For a bonus point: how long is it? (+/- 500km)
+:::
+
+The Nile! 
+~6650km
+
+## Q3
+
+:::dapr3callout
+The Canary islands are named after which animal?
+:::
+
+Dogs! Canine >> Canary
+
 # Round 2 - lmm 
 ```{r include=F}
 # sim: anger ~ week * journal + (1 + week | ppt)
@@ -416,6 +460,149 @@ i. Journalling is associated with a significantly greater reduction in anger ove
 
 <!-- ::: -->
 
+# Round 2 answers
+
+```{r include=F}
+# sim: anger ~ week * journal + (1 + week | ppt)
+set.seed(2)
+
+N_PPTS <- 200  # must div by 2
+N_OBS_PER_PPT <- 10
+N <- N_PPTS * N_OBS_PER_PPT
+
+# set up design matrix
+df <- tibble(
+  ppt = rep(1:N_PPTS, each = N_OBS_PER_PPT),
+  week = rep(0:(N_OBS_PER_PPT-1), N_PPTS),
+  journal_labs = c(
+    rep('Yes', N/2),
+    rep('No', N/2)
+  ),
+  journal = c(
+    rep(1, N/2),
+    rep(0, N/2)
+  ),
+  
+)
+
+# define by-ppt int + slope vcov mtx (assume zero cor)
+n_by_ppt_params <- 2
+ppts_vcov <- matrix(0, nrow = n_by_ppt_params, ncol = n_by_ppt_params)
+diag(ppts_vcov) <- 1
+ppts_vcov <- Matrix::nearPD(ppts_vcov)$mat
+
+# sample by-ppt adjustments and store as vectors, ready to add on
+ppts_res <- MASS::mvrnorm(N_PPTS, mu=rep(0, n_by_ppt_params), Sigma=ppts_vcov)
+ppts_int <- ppts_res[,1][df$ppt]
+ppts_slp_b1 <- ppts_res[,2][df$ppt]
+
+b0 <- 10    # avg anger for journal=No at week=0
+b1 <- -0.2  # week when journal=No
+b2 <- -0.3    # journalYes when week=0
+b3 <- -0.34 # ixn
+
+lp <- (b0 + ppts_int) +
+  (b1 + ppts_slp_b1) * df$week +
+  b2 * df$journal +
+  b3 * df$week * df$journal
+  
+y <- rnorm(
+  N,
+  mean = lp,
+  sd = 5
+)
+
+df <- df |>
+  mutate(
+    anger = y,
+    journal = journal_labs
+  )
+
+mm <- lmerTest::lmer(
+  anger ~ week * journal + (1 + week | ppt), 
+  data = df
+)
+summary(mm)
+res <- broom.mixed::tidy(mm) |>
+  transmute(
+    effect,group,term,est=round(estimate,2)
+  )
+res
+```
+
+## Q1
+
+
+
+:::dapr3callout
+(a) Interpret each of the fixed effects, rounding all numbers to two decimal places. 
+You do not need to comment on the statistical significance of each coefficient. **[4 marks]**
+
+:::
+
+`Intercept`: The estimated average anger score for non-journalling participants in the first week of the study is `r res[1,4]` points. **[1 mark]**
+
+`week`: For non-journalling participants, moving forward one week in the study is associated with a decrease in anger score of `r abs(res[2,4])` points on average. **[1 mark]**
+
+`journalYes`: In the first week of the study, participants in the journalling condition are estimated to have anger scores `r res[3,4]` points higher, on average, than participants in the non-journalling condition. **[1 mark]**
+
+`week:journalYes`: For journalling participants, the association between the week of the study and anger score decreases by a further `r abs(res[4,4])` points. **[1 mark]** (In other words, the simple slope over `week` for journalling participants is `r res[2,4]` + `r res[4,4]` = `r res[2,4] + res[4,4]`; calculating this simple slope would also be worth 1 mark.)
+
+## Q2
+
+
+:::dapr3callout
+(b) Give the range in which 95% of non-journalling participants' intercepts are estimated to fall **[2 marks]**, and the range in which 95% of non-journalling participants’ slopes are estimated to fall **[2 marks]**. 
+Round the bounds of this range to two decimal places.
+:::
+
+Estimated range of 95% of by-subject intercepts for non-journallers (that is, for the reference level of `journal`)
+
+- Lower bound **[1 mark]**: `r res[1,4]` – 2 * `r res[5, 4]` = `r res[1,4] - 2*res[5,4]`
+- Upper bound **[1 mark]**: `r res[1,4]` + 2 * `r res[5, 4]` = `r res[1,4] + 2*res[5,4]`
+
+Estimated range of 95% of by-subject adjustments to slope over `week` for non-journallers:
+
+- Lower bound **[1 mark]**: `r res[2,4]` – 2 * `r res[6, 4]` = `r res[2,4] - 2*res[6,4]`
+- Upper bound **[1 mark]**: `r res[2,4]` + 2 * `r res[6, 4]` = `r res[2,4] + 2*res[6,4]`
+
+## Q3
+
+
+:::dapr3callout
+(c) The correlation between random intercepts and random slopes is `r res[7,4]`  
+What does that correlation mean in the context of this study? **[1 mark]**
+:::
+
+Something like:
+
+- Participants with higher-than-average anger scores in the first week of the study tend (very slightly—it's a fairly weak correlation) to show less improvement in their anger scores as the weeks go on.
+
+## Q4
+
+
+:::dapr3callout
+(d) For each of the following statements, write “Yes” if it’s a valid conclusion you can draw from the model, and write “No” if it is not.
+
+:::{style="font-size:.7em"}
+
+i. People who did journal had increasingly higher anger as the weeks went on. **[1 mark]**
+i. In both journalling conditions, anger decreased significantly as the weeks went on. **[1 mark]**
+i. Journalling is associated with a significantly greater reduction in anger over time, compared to just taking the anger management classes. **[1 mark]**
+
+:::
+
+:::
+
+
+  i. No
+  ii. No
+  iii. Yes
+
+
+
+
+
 # Round 3 - picture round
 
 ## dingbats!
@@ -427,6 +614,14 @@ Each one of these represents a word or common phrase.
 Can you work them out?
 :::
 
+## dingbats! answers
+
+![](img_sandbox/mock/dingbats_sol.png)
+
+:::dapr3callout
+Each one of these represents a word or common phrase.  
+Can you work them out?
+:::
 
 # Round 4 - pca/efa/cfa
 
@@ -616,4 +811,117 @@ tribble(
 :::dapr3callout
 e. Do your best to label/define each factor. **[3 marks]**
 :::
+
+
+# Round 4 answers
+
+## Q1
+
+:::dapr3callout
+Above is partial output from a principal component analysis conducted on 8 measured variables. 
+
+How much of the total variance in the data is captured by the first 5 components? **[2 marks]** 
+:::
+
+```{r}
+#| echo: false
+options(digits=3)
+set.seed(366)
+AA = matrix(runif(64,.1,.7),nrow=8)
+R = AA %*% t(AA)
+diag(R) <- runif(8,3,7)
+df <- MASS::mvrnorm(n=200,mu=rep(0,8),Sigma=R)
+psych::principal(df, nfactors = 8, rotate = "none")$Vaccounted
+```
+
+- (2.856 + 1.032 + 0.933 + 0.828 + 0.7395)/8
+
+or 
+
+- 2.856/8 + 1.032/8 + 0.933/8 + 0.828/8 + 0.7395/8
+
+= 80% of the variance. 
+
+
+## Q2
+
+:::dapr3callout
+Draw the factor model that the researcher has fitted. **[5 marks]**  
+:::
+ 
+- 3 factors, in circles
+- 3 items (in squares) to each factor, no cross loadings, arrows go from factors to items
+- factor correlations (double headed arrows between the circles)
+- residual vars (either circles with arrows going into each item, or just arrows going in, or looped arrows, or arrow with a u. Anythint that captures uniqueness going into each item)
+- resid covar (double headed arrow between resids for items C1 and V3)
+ 
+```{r}
+#| echo: false
+library(lavaan)
+library(semPlot)
+"Cog=~C1+C2+C3
+Emot=~E1+E2+E3
+Value=~V1+V2+V3
+C1~~V3
+Cog~~Emot
+Emot~~Value
+Value~~Cog" |>
+  lavaanify() |> semPaths(rotation=2,style="lisrel")
+```
+ 
+
+## Q3
+
+:::dapr3callout
+In this context, are the high correlations between latent factors a good thing? **[1 mark]** Why/Why not? **[1 marks]** What might the researcher do next? **[1 mark]**  
+:::
+
+- **not** a good thing
+
+- lack of discriminancy. construct redundancy / overlap / they mean the same thing
+
+- compare to a 1 factor model
+ 
+## Q4
+
+:::dapr3callout
+b. Comment on the numerical solution of the fitted model. **[5 marks]**  
+:::
+
+- **V** explains 29% variance
+- **I** Factors ML2 & ML1 both have $\geq 3$ salient/primary loadings
+    - (salient = $\geq |0.3|$)
+    - Factors ML3 & ML4 do not
+- **S** some items (y5,y6) have no salient loadings        
+- **C** 3 complex items (y4, y5, y6)
+- **H** no heywood cases
+- Factors ML1,2,3 correlated weak-moderate, ML4 not strongly correlated with others. Suggests distinct consructs. 
+
+
+
+
+## Q5
+
+:::dapr3callout
+c. Is the selected number of factors suitable, or is it under/over extracted? Why or why not / how can you tell? **[2 marks]** 
+:::
+
+- probably overextracted (too many factors)
+- because: lack of clarity/definition of ML3 & 4
+    - complex items y5 & y6 are spread across ML3 & ML4 - a 3 factor solution may well make more sense
+    - both ML3 & 4 have only 1 item with salient loading
+    - of the var explained by the 4 factor model, the 4th factor only gets 7% of that. 
+    - SSloadings for ML3 & ML4 are all <1
+
+
+## Q6
+
+:::dapr3callout
+e. Do your best to label/define each factor. **[3 marks]**
+:::
+
+- ML1 = "environmental knowledge"
+- ML2 = "environmental behaviours"
+- ML3/4 not well defined enough to name
+- combined ML3/4 look like might become "environmental concern". 
 
